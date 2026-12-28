@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# VERSI 5: meja hamster + kucing bangun
 """Membuat profile.svg: kamar pixel art beranimasi dari data GitHub.
 Jalankan: python3 generate.py          (pakai data GitHub, butuh GH_USER)
           python3 generate.py --demo   (pakai data contoh)"""
@@ -445,7 +446,7 @@ def kandang(seed, T):
     h, CX, CY, putar, sudut = Hewan(24, 119), 64, 118, [(0, 0)], 0
     h.diam(2)
     aksi = "roda"                                          # roda muncul cepat di awal
-    while h.t < T - 30:
+    while h.t < T - 45:
         if aksi == "roda":
             h.jalan(CX-8, 14, 116)
             d = rng.randint(6, 10)
@@ -503,8 +504,8 @@ def hidup_kucing(seed, T):
     """Kucing tidur, sesekali bangun dan jalan-jalan agak lama, lalu tidur lagi."""
     rng = random.Random(f"{seed}-kucing")
     k = Hewan(34, 182)
-    k.diam(rng.randint(10, 16), "tidur")
-    while k.t < T - 60:
+    k.diam(rng.randint(5, 8), "tidur")
+    while k.t < T - 125:
         k.diam(2)                                          # baru bangun
         for x in (rng.randint(190, 300), rng.randint(90, 160), rng.randint(230, 310)):
             k.jalan(x, 24); k.diam(rng.randint(2, 4))
@@ -589,4 +590,4 @@ if __name__ == "__main__":
     seed = os.urandom(8).hex()                              # acak baru setiap workflow jalan
     with open("profile.svg", "w", encoding="utf-8") as f:
         f.write(build(*data, seed))
-    print("profile.svg dibuat;", len(data[1]), "bahasa,", len(data[2]), "commit")
+    print("VERSI 5. profile.svg dibuat;", len(data[1]), "bahasa,", len(data[2]), "commit")
