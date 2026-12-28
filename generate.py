@@ -26,7 +26,7 @@ def fetch(user):
         repos += batch
         if len(batch) < 100: break
         page += 1
-    repos = [r for r in repos if not r["fork"] and r["name"].lower() != user.lower()]
+    repos = [r for r in repos if not r["fork"]]   # termasuk repo profil
     langs, commits = {}, []
     for r in repos:
         for k, v in api(f"/repos/{r['full_name']}/languages").items():
@@ -59,13 +59,27 @@ F.update({" ": "00000", ".": "00002", ",": "00024", ":": "02020", "-": "00700",
 def rect(x, y, w, h, c, extra=""):
     return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{c}"{extra}/>'
 
+N4 = ("1001", "1101", "1011", "1001", "1001")       # N butuh 4 kolom agar tidak mirip "n"
+
+def glyph(ch):
+    return N4 if ch == "N" else [format(int(b), "03b") for b in F.get(ch, F["?"])]
+
+def tw(s):
+    return sum(len(glyph(c)[0]) + 1 for c in s.upper())
+
+def fit(s, width=100):
+    while tw(s) > width: s = s[:-1]
+    return s
+
 def text(x, y, s, c, k=1):
-    d = []
-    for i, ch in enumerate(s.upper()):
-        for row, bits in enumerate(F.get(ch, F["?"])):
-            for col in range(3):
-                if int(bits) & (4 >> col):
-                    d.append(f"M{x+(i*4+col)*k} {y+row*k}h{k}v{k}h-{k}z")
+    d, cx = [], 0
+    for ch in s.upper():
+        rows = glyph(ch)
+        for row, bits in enumerate(rows):
+            for col, bit in enumerate(bits):
+                if bit == "1":
+                    d.append(f"M{x+(cx+col)*k} {y+row*k}h{k}v{k}h-{k}z")
+        cx += len(rows[0]) + 1
     return f'<path fill="{c}" d="{"".join(d)}"/>'
 
 def ell(cx, cy, rx, ry):
@@ -96,23 +110,25 @@ INK = "#17141f"
 
 def cat():
     s, L, w = Sprite(), "#5d6172", "#f4f2f0"
-    s.fill(ell(29, 15, 14, 8), w, L)                       # badan
-    leg = ell(37, 19, 8, 4); s.fill(leg, w, L)             # kaki belakang
-    s.fill(ell(38, 19, 2, 1.6), "#1d1b22")                 # bercak di kaki
-    s.fill(ell(28, 24, 17, 2.2), w, L)                     # ekor
-    head = ell(12, 14, 9, 7.5)
+    tail = set()
+    for x, y in ((38,22),(40,22),(42,21),(43,19),(44,17),(44,15),(43,13),(41,12)):
+        tail |= ell(x, y, 1.5, 1.5)
+    s.fill(tail, w, L)                                     # ekor melengkung ke atas
+    s.fill(ell(28, 16, 12, 8.5), w, L)                     # badan
+    s.fill(ell(34, 19, 7, 5), w, L)                        # kaki belakang
+    s.fill(ell(36, 19, 2, 1.6), "#1d1b22")                 # bercak di kaki
+    head = ell(12, 15, 9, 7.5)
     for x0, d in ((3, 1), (21, -1)):                       # telinga
-        ear = {(x0+d*i, y) for y in range(1, 11) for i in range(0, y//2+2)}
-        s.fill(ear, "#1d1b22", L)
-        s.fill({(x0+d*i, y) for y in range(4, 10) for i in range(1, y//2)}, "#e9a7ae")
+        s.fill({(x0+d*i, y) for y in range(2, 12) for i in range(0, (y-1)//2+2)}, "#1d1b22", L)
+        s.fill({(x0+d*i, y) for y in range(5, 11) for i in range(1, (y-1)//2)}, "#e9a7ae")
     s.fill(head, w, L)
-    s.fill({(x, y) for x, y in head if y <= 11 and (x <= 9 - (y > 9) or x >= 15 + (y > 9))}, "#1d1b22")
-    s.dots("#8a5560", (6,14),(7,15),(8,15),(9,14), (15,14),(16,15),(17,15),(18,14))
-    s.dots("#ee8f9d", (11,16),(12,16),(13,16),(12,17))
-    s.dots("#a9808a", (11,19),(12,18),(13,19))
-    s.dots("#c9c9d2", (2,17),(3,17),(4,18),(2,20),(3,19),(20,18),(21,17),(22,17),(21,19),(22,20))
-    s.fill(ell(10, 23, 8, 2.4), w, L)                      # kaki depan
-    s.dots("#c3bfc4", (4,23),(4,24),(7,23),(7,24))
+    s.fill({(x, y) for x, y in head if y <= 12 and (x <= 9 - (y > 10) or x >= 15 + (y > 10))}, "#1d1b22")
+    s.dots("#8a5560", (6,15),(7,16),(8,16),(9,15), (15,15),(16,16),(17,16),(18,15))
+    s.dots("#ee8f9d", (11,17),(12,17),(13,17),(12,18))
+    s.dots("#a9808a", (11,20),(12,19),(13,20))
+    s.dots("#c9c9d2", (2,18),(3,18),(4,19),(2,21),(3,20),(20,19),(21,18),(22,18),(21,20),(22,21))
+    for x in (8, 17):                                      # dua kaki depan kecil
+        s.fill(ell(x, 23, 2.4, 1.4), w, L)
     return s
 
 def person(man, frame):
@@ -120,9 +136,9 @@ def person(man, frame):
     s = Sprite()
     top = 0 if man else 0
     if man:
-        skin, coat, coat2, leg_top = "#c08458", "#596b32", "#455427", 38
+        skin, coat, coat2, leg_top = "#dea67b", "#596b32", "#455427", 38
     else:
-        skin, coat, coat2, leg_top = "#e2ad86", "#202747", "#141a33", 33
+        skin, coat, coat2, leg_top = "#f2caa8", "#202747", "#141a33", 33
     lift = (1, 0) if frame == 0 else (0, 1)
     for i, x in enumerate((7, 13)):                        # kaki
         length = (13 if man else 11) - lift[i]
@@ -153,7 +169,7 @@ def person(man, frame):
         s.dots("#4a3d40", (7,3),(11,1),(14,4),(9,5),(17,5),(5,7))
         s.dots("#1b1618", (7,9),(8,9),(9,9),(14,9),(15,9),(16,9))
         s.dots(INK, (8,11),(9,11),(14,11),(15,11))
-        s.dots("#9a6140", (12,13),(11,14),(12,14))
+        s.dots("#bd845f", (12,13),(11,14),(12,14))
         s.dots("#a9524c", (10,16),(11,16),(12,16),(13,16))
     else:
         veil = ell(11.5, 10, 8, 9.5) | ell(11.5, 19, 7, 5) | box(9, 22, 5, 5)
@@ -173,7 +189,7 @@ def seated(man):
     """Tampak belakang, sedang memakai komputer."""
     s = Sprite()
     coat = "#596b32" if man else "#202747"
-    skin = "#c08458" if man else "#e2ad86"
+    skin = "#dea67b" if man else "#f2caa8"
     y = 0 if man else 4
     s.fill(box(6, y+17, 16, 39-y-17) | box(8, y+16, 12, 1), coat, INK)
     for x in (2, 22):
@@ -193,14 +209,15 @@ def seated(man):
     return s
 
 # ───────────── 4. ANIMASI ─────────────
-def timeline(seed):
+def timeline(seed, jumlah=45):
+    """45 adegan acak (sekitar 15 menit), tidak ada urutan tetap."""
     rng = random.Random(seed)
-    scenes = ["man_pc", "woman_pc", "meet", "man_pass", "woman_pass", "both_pc"]
-    rng.shuffle(scenes)
-    t, out = 0, []
-    for sc in scenes:
-        t += rng.randint(5, 8)                             # jeda: monitor mengetik
-        d = {"man_pass": 8, "woman_pass": 8, "meet": 12, "both_pc": 18}.get(sc, 15)
+    jenis = ["man_pc", "woman_pc", "meet", "man_pass", "woman_pass", "both_pc"]
+    t, out, last = 0, [], None
+    for _ in range(jumlah):
+        sc = rng.choice([j for j in jenis if j != last]); last = sc
+        t += rng.randint(2, 9) if out else rng.randint(1, 4)
+        d = {"man_pass": 8, "woman_pass": 8, "meet": 12, "both_pc": 20}.get(sc) or rng.randint(15, 21)
         out.append((sc, t, d, rng.choice([-30, 370])))
         t += d
     return out, t + 3
@@ -210,7 +227,7 @@ def show(iv, T, inner):
     for a, b in sorted(iv):
         pts += [(a, 1), (b, 0)]
     vals = ";".join(str(v) for _, v in pts)
-    keys = ";".join(f"{t/T:.5f}" for t, _ in pts)
+    keys = ";".join(f"{t/T:.6f}" for t, _ in pts)
     return (f'<g opacity="0">{inner}<animate attributeName="opacity" calcMode="discrete" '
             f'values="{vals}" keyTimes="{keys}" dur="{T}s" repeatCount="indefinite"/></g>')
 
@@ -219,7 +236,7 @@ def move(keys, T, inner):
     pts = [(0, keys[0][1], keys[0][2])] + keys + [(T, keys[-1][1], keys[-1][2])]
     return (f'<g>{inner}<animateTransform attributeName="transform" type="translate" '
             f'values="{";".join(f"{x} {y}" for _, x, y in pts)}" '
-            f'keyTimes="{";".join(f"{t/T:.5f}" for t, _, _ in pts)}" dur="{T}s" repeatCount="indefinite"/></g>')
+            f'keyTimes="{";".join(f"{t/T:.6f}" for t, _, _ in pts)}" dur="{T}s" repeatCount="indefinite"/></g>')
 
 def cycle(values, dur, attr="opacity", inner="", begin=0, mode="discrete"):
     return (f'<g opacity="0">{inner}<animate attributeName="{attr}" calcMode="{mode}" values="{values}" '
@@ -263,12 +280,6 @@ def screen_apps(kind):
             o += cycle(v, 4.5, inner=inner)
         for j in range(3): o += rect(X+66, Y+30+j*9, 4, 4, "#ff5d7a" if j == 0 else "#fff")
         o += rect(X+35, Y+55, 24, 2, "#fff") + rect(X+35, Y+59, 16, 1, "#fff")
-    elif kind == "game":
-        o += text(X+3, Y+3, "score 1337", "#7CFC9A") + rect(X, Y+52, 104, 12, "#4a7a3a")
-        o += (f'<g>{rect(X+18, Y+42, 8, 10, "#ffcf4a")}<animateTransform attributeName="transform" type="translate" '
-              f'values="0 0;0 -20;0 0;0 0" dur="1.6s" repeatCount="indefinite"/></g>')
-        o += (f'<rect x="{X+96}" y="{Y+44}" width="6" height="8" fill="#e0574f"><animate attributeName="x" '
-              f'values="{X+98};{X}" dur="1.6s" repeatCount="indefinite"/></rect>')
     else:
         o += text(X+3, Y+3, "lagi putar musik", "#fff")
         for i in range(16):
@@ -278,16 +289,39 @@ def screen_apps(kind):
         o += bar(X+5, Y+58, 94, 9)
     return o
 
+def game(iv, T):
+    """Layar game. Pelari selalu melompati balok, kecuali di akhir sesi."""
+    X, Y, P = 130, 40, 1.6
+    obs, ply, over = [], [], []
+    for a, b in iv:
+        n = max(1, int((b - a - 2.8) // P))
+        for i in range(n):
+            t0 = round(a + i*P, 3)
+            obs += [(t0, 98, 0), (round(a+(i+1)*P, 3), 0, 0)]             # balok melaju kanan ke kiri
+            for f in (0, .55, .6, .66, .72, .775, .83, .89, .95, 1):
+                h = 22*(1 - ((f-.775)/.225)**2) if f > .55 else 0
+                ply.append((round(t0+f*P, 3), 0, round(-h, 1)))
+        t0 = round(a + n*P, 3)
+        hit = t0 + .735*P                                  # putaran terakhir: tidak lompat
+        obs += [(t0, 98, 0), (hit, 26, 0), (b, 26, 0)]
+        ply += [(t0, 0, 0), (hit, 0, 0), (hit+.25, -7, -12), (hit+.55, -13, 0), (b, -13, 0)]
+        over.append((hit, b))
+    runner = (rect(X+19, Y+42, 6, 6, "#ffcf4a") + rect(X+18, Y+45, 8, 4, "#ffcf4a") + rect(X+22, Y+43, 2, 2, INK)
+              + rect(X+19, Y+49, 2, 3, "#e09a2a") + rect(X+23, Y+49, 2, 3, "#e09a2a"))
+    o = rect(X, Y, 104, 64, "#101830") + text(X+3, Y+3, "ayo lompat!", "#7CFC9A") + rect(X, Y+52, 104, 12, "#4a7a3a")
+    o += move(ply, T, f'<g id="runner">{runner}</g>') + move(obs, T, rect(X, Y+44, 6, 8, "#e0574f", ' id="block"'))
+    return o + show(over, T, rect(X+31, Y+15, 42, 11, "#e0574f") + text(X+34, Y+18, "game over", "#fff"))
+
 def code_screen(commits):
     X, Y = 130, 40
     lines = [("$ git log --oneline", "#8fb8ff")]
     for date, repo, msg in commits:
         d = datetime.fromisoformat(date.replace("Z", "+00:00")).astimezone(WIB)
-        lines += [(f"{d:%d/%m} {repo}"[:25], "#f0c266"), (f"> {msg}"[:25], "#7CFC9A")]
+        lines += [(fit(f"{d:%d/%m} {repo}"), "#f0c266"), (fit(f"> {msg}"), "#7CFC9A")]
     if not commits: lines.append(("belum ada commit publik", "#7CFC9A"))
     o, T = rect(X, Y, 104, 64, "#0c1a33"), 16
     for i, (s, c) in enumerate(lines):
-        y, a, w = Y+3+i*8, .3+i*1.3, len(s)*4
+        y, a, w = Y+3+i*8, .3+i*1.3, tw(s)
         b = a + 1.1
         o += (f'<clipPath id="l{i}"><rect x="{X+2}" y="{y}" width="0" height="6"><animate attributeName="width" '
               f'values="0;0;{w};{w}" keyTimes="0;{a/T:.4f};{b/T:.4f};1" dur="{T}s" repeatCount="indefinite"/></rect></clipPath>'
@@ -316,30 +350,43 @@ def shelf(langs):
         o += "</g>"
     if len(langs) > 30: o += text(340, 127, f"+{len(langs)-29}", "#fff")
     for r in range(3): o += rect(264, 72+r*36, 88, 3, "#6b4532")
-    return o + text(286, 151, "bahasaku", "#c9b8a8")
+    if not langs:
+        o += text(282, 54, "masih kosong", "#8d7a6c")
+    return o
 
-def room(name, now):
-    o = rect(0, 0, W, H, "#232844")
-    o += "".join(rect(x, 0, 8, 160, "#272d4b") for x in range(0, W, 24))
-    o += rect(0, 160, W, 50, "#4a332c")
+HARI = 48                                                  # detik untuk satu siang + malam
+def siklus(attr, values, times="0;.35;.45;.55;.85;.95;1"):
+    return (f'<animate attributeName="{attr}" values="{values}" keyTimes="{times}" '
+            f'dur="{HARI}s" repeatCount="indefinite"/>')
+
+def benda(isi, posisi, times):
+    return (f'<g>{isi}<animateTransform attributeName="transform" type="translate" values="{posisi}" '
+            f'keyTimes="{times}" dur="{HARI}s" repeatCount="indefinite"/></g>')
+
+def room(name):
+    o = rect(0, 0, W, H, "#343b60")
+    o += "".join(rect(x, 0, 8, 160, "#3a4269") for x in range(0, W, 24))
+    o += rect(0, 160, W, 50, "#6a4a3c")
     for i, y in enumerate(range(160, H, 10)):
-        o += rect(0, y, W, 1, "#2f201c") + "".join(rect(x, y, 1, 10, "#35241f") for x in range((i*29) % 60, W, 60))
-    day = 6 <= now.hour < 18                               # jendela ikut waktu WIB
-    o += rect(14, 34, 72, 56, "#6b4532") + rect(18, 38, 64, 48, "#8fd0f5" if day else "#0d1030")
-    o += rect(62, 45, 9, 9, "#ffd84d" if day else "#e8e6d0")
-    if day:
-        cloud = rect(20, 58, 16, 4, "#fff") + rect(24, 55, 8, 3, "#fff")
-        o += (f'<g>{cloud}<animateTransform attributeName="transform" type="translate" values="0 0;30 0;0 0" '
-              'dur="24s" repeatCount="indefinite"/></g>')
-    else:
-        for i, (x, y) in enumerate(((24,44),(36,66),(46,48),(74,70),(30,78),(58,76))):
-            o += cycle("1;.2;1", 2+i*.4, inner=rect(x, y, 1, 1, "#fff"), mode="linear")
+        o += rect(0, y, W, 1, "#4c332b") + "".join(rect(x, y, 1, 10, "#543a30") for x in range((i*29) % 60, W, 60))
+    sky = siklus("fill", "#8fd0f5;#8fd0f5;#f59a6a;#0d1030;#0d1030;#e9a6a0;#8fd0f5")
+    o += rect(14, 34, 72, 56, "#6b4532") + f'<rect x="18" y="38" width="64" height="48" fill="#8fd0f5">{sky}</rect>'
+    stars = "".join(rect(x, y, 1, 1, "#fff") for x, y in ((24,44),(36,66),(46,48),(74,70),(30,78),(58,76),(68,42)))
+    o += f'<g opacity="0">{stars}{siklus("opacity", "0;0;0;1;1;0;0")}</g><clipPath id="win">{rect(18, 38, 64, 48, "#000")}</clipPath>'
+    o += '<g clip-path="url(#win)">'
+    o += benda(rect(-5, -5, 10, 10, "#ffd84d") + rect(-7, -3, 14, 6, "#ffd84d"),
+               "30 58;62 46;70 80;74 100;20 100;22 78;30 58", "0;.35;.45;.52;.9;.95;1")
+    moon = rect(-5, -5, 10, 10, "#ecead8") + rect(-2, -2, 3, 3, "#c9c7b8") + rect(2, 2, 2, 2, "#c9c7b8")
+    o += benda(moon, "26 100;26 100;30 60;66 46;76 100;26 100", "0;.45;.56;.84;.93;1")
+    cloud = rect(20, 58, 16, 4, "#fff") + rect(24, 55, 8, 3, "#fff")
+    o += (f'<g>{siklus("opacity", "1;1;.6;0;0;.6;1")}<g>{cloud}<animateTransform attributeName="transform" '
+          'type="translate" values="0 0;40 0;0 0" dur="24s" repeatCount="indefinite"/></g></g></g>')
     o += rect(49, 38, 2, 48, "#6b4532") + rect(18, 61, 64, 2, "#6b4532") + rect(11, 90, 78, 4, "#7d533c")
     words = name.upper().split()                           # papan nama
     while len(" ".join(words)) > 22 and len(words) > 1:
         words = words[:-2] + [words[-2], words[-1][0]] if len(words[-1]) > 1 else words[:-1]
     label = " ".join(words)[:22]
-    w = len(label)*8 + 10
+    w = tw(label)*2 + 8
     o += rect(180-w//2-2, 6, w+4, 22, INK) + rect(180-w//2, 8, w, 18, "#f3e7cf") + text(180-w//2+6, 12, label, INK, 2)
     o += f'<circle cx="332" cy="18" r="11" fill="#f3e7cf" stroke="{INK}" stroke-width="2"/>'
     for ln, d in ((8, 6), (5, 72)):
@@ -348,17 +395,17 @@ def room(name, now):
     pot = rect(32, 144, 24, 18, "#a85a38") + rect(30, 141, 28, 4, "#c06c45") + rect(43, 112, 3, 29, "#2f7d3c")
     for x, y, lw in ((32,116,11),(46,110,12),(30,128,13),(46,123,14),(37,106,9)):
         pot += rect(x, y, lw, 4, "#3fa34f")
-    return o + pot
+    return o + f'<g transform="translate(48 0)">{pot}</g>'
 
 def build(name, langs, commits, seed):
-    now = datetime.now(WIB)
     scenes, T = timeline(seed)
-    o = room(name, now) + shelf(langs)
-    # meja, monitor, lampu, kopi
+    o = room(name) + shelf(langs)
     o += rect(124, 34, 116, 76, INK) + rect(127, 37, 110, 70, "#3c4152") + code_screen(commits)
-    rng = random.Random(seed + "app")
-    uses, iv = [], {"man_w": [], "wom_w": [], "man_s": [], "wom_s": [], "h_meet": [], "h_pc": []}
+    rng = random.Random(f"{seed}-app")
+    uses = {"video": [], "short": [], "game": [], "music": []}
+    iv = {"man_w": [], "wom_w": [], "man_s": [], "wom_s": [], "h_meet": [], "h_pc": []}
     keys = {"man_w": [], "wom_w": []}
+    def pakai(a, b): uses[rng.choice(list(uses))].append((a, b))
     for sc, t, d, side in scenes:
         other = 370 if side < 0 else -30
         def walk(who, pts):
@@ -367,28 +414,27 @@ def build(name, langs, commits, seed):
         if sc in ("man_pc", "woman_pc"):
             p = "man" if sc == "man_pc" else "wom"
             walk(p+"_w", [(0, side), (4, 165)])
-            iv[p+"_s"].append((t+4, t+d-4)); uses.append((t+4, t+d-4))
+            iv[p+"_s"].append((t+4, t+d-4)); pakai(t+4, t+d-4)
             walk(p+"_w", [(d-4, 165), (d, other)])
         elif sc == "both_pc":
             walk("wom_w", [(0, side), (4, 165)])
-            iv["wom_s"].append((t+4, t+14)); uses.append((t+4, t+14))
-            walk("wom_w", [(14, 165), (18, other)])
-            walk("man_w", [(3, -30), (7, 124), (14, 124), (18, other)])
-            iv["h_pc"].append((t+7, t+14))
+            iv["wom_s"].append((t+4, t+16)); pakai(t+4, t+16)
+            walk("wom_w", [(16, 165), (20, other)])
+            walk("man_w", [(3, -30), (7, 124), (16, 124), (20, other)])
+            iv["h_pc"].append((t+7, t+16))
         elif sc == "meet":
             walk("man_w", [(0, -30), (4, 144), (9, 144), (12, -30)])
             walk("wom_w", [(0, 370), (4, 182), (9, 182), (12, 370)])
             iv["h_meet"].append((t+4, t+9))
         else:
             walk("man_w" if sc == "man_pass" else "wom_w", [(0, side), (d, other)])
-    for u in uses:
-        kind = rng.choice(["video", "short", "game", "music"])
-        o += show([u], T, screen_apps(kind))
+    for kind, spans in uses.items():
+        if spans:
+            o += show(spans, T, game(spans, T) if kind == "game" else screen_apps(kind))
     o += rect(170, 110, 24, 8, "#2b2e3a") + rect(160, 118, 44, 4, "#2b2e3a")
-    o += rect(108, 122, 144, 6, "#8a5a3c") + rect(108, 128, 144, 3, "#5e3b29")
-    o += rect(114, 131, 6, 37, "#5e3b29") + rect(240, 131, 6, 37, "#5e3b29")
-    o += rect(160, 119, 44, 3, "#c9ccd8")                  # keyboard
-    o += f'<path d="M108 100h16l8 22h-30z" fill="#ffe58a" opacity=".16"/>'
+    o += rect(108, 122, 144, 6, "#9a6844") + rect(108, 128, 144, 3, "#6b4632")
+    o += rect(114, 131, 6, 37, "#6b4632") + rect(240, 131, 6, 37, "#6b4632")
+    o += rect(160, 119, 44, 3, "#c9ccd8")
     o += rect(115, 100, 3, 22, "#777c8c") + rect(108, 94, 18, 7, "#f2c94c")
     o += rect(240, 112, 10, 10, "#f4efe6") + rect(250, 114, 3, 6, "#f4efe6") + rect(241, 112, 8, 2, "#5a3420")
     for i in range(3):
@@ -402,8 +448,11 @@ def build(name, langs, commits, seed):
     o += rect(169, 177, 4, 3, INK) + rect(191, 177, 4, 3, INK)
     o += walker(True, iv["man_w"], keys["man_w"], T) + walker(False, iv["wom_w"], keys["wom_w"], T)
     o += show(iv["h_meet"], T, hearts(175, 120)) + show(iv["h_pc"], T, hearts(160, 112))
-    # kucing tidur (selalu paling depan) + zzz
-    o += f'<ellipse cx="53" cy="203" rx="30" ry="4" fill="#00000055"/>' + cat().svg(28, 177)
+    o += cat().svg(28, 177)                                # kucing tidur, tanpa alas
+    # gelap malam (monitor dan jendela tetap terang) + cahaya lampu
+    o += (f'<path fill="#070a24" fill-rule="evenodd" opacity="0" d="M0 0H{W}V{H}H0Z M130 40H234V104H130Z M18 38H82V86H18Z">'
+          f'{siklus("opacity", "0;0;.15;.42;.42;.15;0")}</path>')
+    o += f'<path d="M108 100h18l14 22h-46z" fill="#ffe58a" opacity=".03">{siklus("opacity", ".03;.03;.15;.38;.38;.15;.03")}</path>'
     for i in range(5):
         o += (f'<g opacity="0">{text(38+i*2, 170, "z", "#e8ecff", 1 + (i > 2))}<animateTransform attributeName="transform" type="translate" '
               f'values="0 4;14 -24" dur="4s" begin="{i*.8}s" repeatCount="indefinite"/>'
@@ -416,7 +465,7 @@ if __name__ == "__main__":
         data = demo()
     else:
         data = fetch(os.environ["GH_USER"])     # kalau API gagal, SVG lama tetap dipakai
-    seed = datetime.now(WIB).strftime("%Y-%m-%d")           # urutan adegan berganti tiap hari
+    seed = os.urandom(8).hex()                              # acak baru setiap workflow jalan
     with open("profile.svg", "w", encoding="utf-8") as f:
         f.write(build(*data, seed))
     print("profile.svg dibuat;", len(data[1]), "bahasa,", len(data[2]), "commit")
