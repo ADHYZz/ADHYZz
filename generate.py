@@ -395,6 +395,8 @@ def room(name):
     pot = rect(32, 144, 24, 18, "#a85a38") + rect(30, 141, 28, 4, "#c06c45") + rect(43, 112, 3, 29, "#2f7d3c")
     for x, y, lw in ((32,116,11),(46,110,12),(30,128,13),(46,123,14),(37,106,9)):
         pot += rect(x, y, lw, 4, "#3fa34f")
+    o += (f'<path d="M108 100h18l14 22h-46z" fill="#ffe58a" opacity=".04">'
+          f'{siklus("opacity", ".04;.04;.25;.65;.65;.25;.04")}</path>')
     return o + f'<g transform="translate(48 0)">{pot}</g>'
 
 def build(name, langs, commits, seed):
@@ -435,6 +437,7 @@ def build(name, langs, commits, seed):
     o += rect(108, 122, 144, 6, "#9a6844") + rect(108, 128, 144, 3, "#6b4632")
     o += rect(114, 131, 6, 37, "#6b4632") + rect(240, 131, 6, 37, "#6b4632")
     o += rect(160, 119, 44, 3, "#c9ccd8")
+    o += f'<rect x="108" y="122" width="32" height="2" fill="#ffe58a" opacity="0">{siklus("opacity", "0;0;.3;.8;.8;.3;0")}</rect>'
     o += rect(115, 100, 3, 22, "#777c8c") + rect(108, 94, 18, 7, "#f2c94c")
     o += rect(240, 112, 10, 10, "#f4efe6") + rect(250, 114, 3, 6, "#f4efe6") + rect(241, 112, 8, 2, "#5a3420")
     for i in range(3):
@@ -452,7 +455,6 @@ def build(name, langs, commits, seed):
     # gelap malam (monitor dan jendela tetap terang) + cahaya lampu
     o += (f'<path fill="#070a24" fill-rule="evenodd" opacity="0" d="M0 0H{W}V{H}H0Z M130 40H234V104H130Z M18 38H82V86H18Z">'
           f'{siklus("opacity", "0;0;.15;.42;.42;.15;0")}</path>')
-    o += f'<path d="M108 100h18l14 22h-46z" fill="#ffe58a" opacity=".03">{siklus("opacity", ".03;.03;.15;.38;.38;.15;.03")}</path>'
     for i in range(5):
         o += (f'<g opacity="0">{text(38+i*2, 170, "z", "#e8ecff", 1 + (i > 2))}<animateTransform attributeName="transform" type="translate" '
               f'values="0 4;14 -24" dur="4s" begin="{i*.8}s" repeatCount="indefinite"/>'
