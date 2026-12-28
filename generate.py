@@ -397,11 +397,127 @@ def room(name):
         pot += rect(x, y, lw, 4, "#3fa34f")
     o += (f'<path d="M108 100h18l14 22h-46z" fill="#ffe58a" opacity=".04">'
           f'{siklus("opacity", ".04;.04;.25;.65;.65;.25;.04")}</path>')
-    return o + f'<g transform="translate(48 0)">{pot}</g>'
+    return o + f'<g transform="translate(50 0)">{pot}</g>'
+
+# ───────────── 6. HAMSTER & KUCING ─────────────
+class Hewan:
+    """Mencatat posisi dan pose hewan di sepanjang linimasa."""
+    def __init__(self, x, y):
+        self.t, self.x, self.y, self.arah = 0, x, y, 1
+        self.keys, self.pose = [], {}
+    def _catat(self, mode, d, x2, y2):
+        a, b = round(self.t, 3), round(self.t + d, 3)
+        self.pose.setdefault((mode, self.arah), []).append((a, b))
+        self.keys += [(a, self.x, self.y), (b, x2, y2)]
+        self.t, self.x, self.y = b, x2, y2
+    def diam(self, d, mode="diam"):
+        self._catat(mode, d, self.x, self.y)
+    def jalan(self, x2, speed, y2=None):
+        self.arah = 1 if x2 >= self.x else -1
+        self._catat("jalan", max(abs(x2-self.x)/speed, .1), x2, self.y if y2 is None else y2)
+
+def bergantian(a, b, dur):
+    return "".join(f'<g>{g}<animate attributeName="opacity" calcMode="discrete" values="{v}" dur="{dur}s" '
+                   f'repeatCount="indefinite"/></g>' for g, v in ((a, "1;0"), (b, "0;1")))
+
+def tampilkan(h, T, sprite, lebar, dur):
+    o = ""
+    for (mode, arah), spans in h.pose.items():
+        if mode == "tidur": continue
+        g = sprite(0) if mode == "diam" else bergantian(sprite(0), sprite(1), dur)
+        if arah < 0: g = f'<g transform="translate({lebar} 0) scale(-1 1)">{g}</g>'
+        o += show(spans, T, g)
+    return move(h.keys, T, o)
+
+def hamster_sprite(frame):
+    s, L, c = Sprite(), "#a87f52", "#f3d9a4"
+    s.fill(ell(6, 6, 5.5, 3.6), c, L)
+    s.fill(ell(10.5, 1.8, 1.3, 1.3), c, L); s.dots("#eba0a0", (10,2),(11,2))
+    s.fill(ell(11, 5, 3.5, 3.2), c, L)
+    s.fill(ell(8, 8, 4, 1), "#fdf1d6")
+    s.dots(INK, (12,4),(12,5)); s.dots("#e8848c", (15,6))
+    s.dots("#c99a78", *((3,10),(4,10),(11,10),(12,10)) if frame == 0 else ((5,10),(6,10),(9,10),(10,10)))
+    return s.svg()
+
+def kandang(seed, T):
+    """Meja kecil, kandang bening, roda biru muda, dan hamster."""
+    rng = random.Random(f"{seed}-hamster")
+    h, CX, CY, putar, sudut = Hewan(24, 119), 64, 118, [(0, 0)], 0
+    h.diam(2)
+    aksi = "roda"                                          # roda muncul cepat di awal
+    while h.t < T - 30:
+        if aksi == "roda":
+            h.jalan(CX-8, 14, 116)
+            d = rng.randint(6, 10)
+            putar += [(h.t, sudut), (round(h.t+d, 3), sudut + d*300)]
+            sudut += d*300
+            h.diam(d, "lari")
+            h.arah = -1; h._catat("jalan", 2, rng.randint(18, 34), 119)
+        elif aksi == "mondar":
+            for x in (17, 37, rng.randint(20, 34)):
+                h.jalan(x, 9); h.diam(.6)
+        h.diam(rng.randint(8, 16))                         # lebih sering diam
+        aksi = rng.choice(["diam", "diam", "roda", "mondar"])
+    h.diam(2); h.jalan(24, 9); h.diam(T - h.t)
+
+    o = rect(11, 132, 70, 4, "#9a6844") + rect(11, 136, 70, 2, "#6b4632")
+    o += rect(15, 138, 4, 34, "#6b4632") + rect(73, 138, 4, 34, "#6b4632") + rect(19, 156, 54, 2, "#6b4632")
+    o += rect(14, 104, 64, 28, "#cfefff", ' opacity=".16"') + rect(15, 129, 62, 3, "#d9b77c")
+    o += "".join(rect(x, 129 + (x % 2), 2, 1, "#f0d8a4") for x in range(17, 75, 5))
+    jari = "".join(f'<path d="M{CX} {CY}l{dx} {dy}" stroke="#8fd3f4" stroke-width="1"/>'
+                   for dx, dy in ((0,-11),(0,11),(-11,0),(11,0),(8,8),(-8,-8),(8,-8),(-8,8)))
+    nilai = [(t, a) for t, a in putar] + [(T, sudut)]
+    o += (f'<path d="M{CX} {CY}l-7 12h14z" fill="none" stroke="#5fb4dd" stroke-width="1.5"/><g>{jari}'
+          f'<animateTransform attributeName="transform" type="rotate" values="{";".join(f"{a} {CX} {CY}" for _, a in nilai)}" '
+          f'keyTimes="{";".join(f"{t/T:.6f}" for t, _ in nilai)}" dur="{T}s" repeatCount="indefinite"/></g>')
+    o += f'<circle cx="{CX}" cy="{CY}" r="11.5" fill="none" stroke="#8fd3f4" stroke-width="2.5" shape-rendering="auto"/>'
+    o += tampilkan(h, T, hamster_sprite, 16, .3)
+    # kaca depan dan tutup berlubang
+    o += '<rect x="14" y="104" width="64" height="28" fill="none" stroke="#dff4ff" stroke-width="1" opacity=".8"/>'
+    o += '<path d="M19 122l12-14M19 114l5-6" stroke="#fff" stroke-width="1" opacity=".45" fill="none"/>'
+    o += rect(13, 101, 66, 4, "#7fc4e8") + "".join(rect(x, 102, 2, 1, "#2b5d7a") for x in range(20, 74, 7))
+    return o
+
+def kucing_jalan(frame):
+    """Kucing berdiri/berjalan, menghadap kanan."""
+    s, L, w = Sprite(), "#5d6172", "#f4f2f0"
+    ekor = set()
+    for x, y in ((6,11),(4,10),(3,8),(3,6),(3,4),(4,3)): ekor |= ell(x, y, 1.3, 1.3)
+    s.fill(ekor, w, L)
+    for x, naik in zip((7, 11, 20, 24), (0, 1, 1, 0) if frame == 0 else (1, 0, 0, 1)):
+        s.fill(box(x, 15, 3, 7-naik), w, L)
+    s.fill(ell(16, 13, 11, 4.8), w, L)
+    s.fill(ell(10, 14, 2, 1.5), "#1d1b22")                 # bercak kaki belakang
+    kepala = ell(28, 9, 6.5, 5.8)
+    for x0 in (22, 30):                                    # telinga
+        s.fill({(x0+i, y) for y in range(1, 6) for i in range(2 - (y-1)//2, 3 + (y-1)//2)}, "#1d1b22", L)
+        s.dots("#e9a7ae", (x0+2, 3), (x0+2, 4))
+    s.fill(kepala, w, L)
+    s.fill({(x, y) for x, y in kepala if y <= 6 and (x <= 26 or x >= 31)}, "#1d1b22")
+    s.dots(INK, (28,8),(28,9),(32,8),(32,9))
+    s.dots("#ee8f9d", (34,11),(33,11))
+    s.dots("#a9808a", (32,13),(33,12))
+    return s.svg()
+
+def hidup_kucing(seed, T):
+    """Kucing tidur, sesekali bangun dan jalan-jalan agak lama, lalu tidur lagi."""
+    rng = random.Random(f"{seed}-kucing")
+    k = Hewan(34, 182)
+    k.diam(rng.randint(10, 16), "tidur")
+    while k.t < T - 60:
+        k.diam(2)                                          # baru bangun
+        for x in (rng.randint(190, 300), rng.randint(90, 160), rng.randint(230, 310)):
+            k.jalan(x, 24); k.diam(rng.randint(2, 4))
+        k.jalan(34, 24); k.diam(1)
+        k.arah = 1
+        k.diam(rng.randint(30, 60), "tidur")
+    k.diam(T - k.t, "tidur")
+    tidur = [v for (mode, _), spans in k.pose.items() if mode == "tidur" for v in spans]
+    return tampilkan(k, T, kucing_jalan, 38, .45) + show(tidur, T, cat().svg(28, 177)), tidur
 
 def build(name, langs, commits, seed):
     scenes, T = timeline(seed)
-    o = room(name) + shelf(langs)
+    o = room(name) + shelf(langs) + kandang(seed, T)
     o += rect(124, 34, 116, 76, INK) + rect(127, 37, 110, 70, "#3c4152") + code_screen(commits)
     rng = random.Random(f"{seed}-app")
     uses = {"video": [], "short": [], "game": [], "music": []}
@@ -451,14 +567,17 @@ def build(name, langs, commits, seed):
     o += rect(169, 177, 4, 3, INK) + rect(191, 177, 4, 3, INK)
     o += walker(True, iv["man_w"], keys["man_w"], T) + walker(False, iv["wom_w"], keys["wom_w"], T)
     o += show(iv["h_meet"], T, hearts(175, 120)) + show(iv["h_pc"], T, hearts(160, 112))
-    o += cat().svg(28, 177)                                # kucing tidur, tanpa alas
+    gambar_kucing, tidur = hidup_kucing(seed, T)
+    o += gambar_kucing
     # gelap malam (monitor dan jendela tetap terang) + cahaya lampu
     o += (f'<path fill="#070a24" fill-rule="evenodd" opacity="0" d="M0 0H{W}V{H}H0Z M130 40H234V104H130Z M18 38H82V86H18Z">'
           f'{siklus("opacity", "0;0;.15;.42;.42;.15;0")}</path>')
-    for i in range(5):
-        o += (f'<g opacity="0">{text(38+i*2, 170, "z", "#e8ecff", 1 + (i > 2))}<animateTransform attributeName="transform" type="translate" '
-              f'values="0 4;14 -24" dur="4s" begin="{i*.8}s" repeatCount="indefinite"/>'
-              f'<animate attributeName="opacity" values="0;1;0" dur="4s" begin="{i*.8}s" repeatCount="indefinite"/></g>')
+    zzz = ""
+    for i in range(2):
+        zzz += (f'<g opacity="0">{text(38+i*3, 170, "z", "#e8ecff", 1 + i)}<animateTransform attributeName="transform" type="translate" '
+                f'values="0 4;12 -20" dur="5s" begin="{i*2.5}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values="0;1;0" dur="5s" begin="{i*2.5}s" repeatCount="indefinite"/></g>')
+    o += show(tidur, T, zzz)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="1080" height="630" '
             f'shape-rendering="crispEdges" role="img"><title>Ruang kerja pixel {escape(name)}</title>{o}</svg>')
 
