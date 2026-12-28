@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# VERSI 5: meja hamster + kucing bangun
+# VERSI 6: kucing keliling lantai
 """Membuat profile.svg: kamar pixel art beranimasi dari data GitHub.
 Jalankan: python3 generate.py          (pakai data GitHub, butuh GH_USER)
           python3 generate.py --demo   (pakai data contoh)"""
@@ -235,7 +235,8 @@ def show(iv, T, inner):
 def move(keys, T, inner):
     keys = sorted(keys, key=lambda k: k[0])
     pts = [(0, keys[0][1], keys[0][2])] + keys + [(T, keys[-1][1], keys[-1][2])]
-    return (f'<g>{inner}<animateTransform attributeName="transform" type="translate" '
+    pts = [(min(t, T), x, y) for t, x, y in pts]             # tidak boleh melewati akhir linimasa
+    return (f'<g transform="translate({pts[0][1]} {pts[0][2]})">{inner}<animateTransform attributeName="transform" type="translate" '
             f'values="{";".join(f"{x} {y}" for _, x, y in pts)}" '
             f'keyTimes="{";".join(f"{t/T:.6f}" for t, _, _ in pts)}" dur="{T}s" repeatCount="indefinite"/></g>')
 
@@ -398,7 +399,7 @@ def room(name):
         pot += rect(x, y, lw, 4, "#3fa34f")
     o += (f'<path d="M108 100h18l14 22h-46z" fill="#ffe58a" opacity=".04">'
           f'{siklus("opacity", ".04;.04;.25;.65;.65;.25;.04")}</path>')
-    return o + f'<g transform="translate(50 0)">{pot}</g>'
+    return o + f'<g transform="translate(94 162) scale(.65) translate(-44 -162)">{pot}</g>'
 
 # ───────────── 6. HAMSTER & KUCING ─────────────
 class Hewan:
@@ -500,25 +501,81 @@ def kucing_jalan(frame):
     s.dots("#a9808a", (32,13),(33,12))
     return s.svg()
 
+def kucing_duduk(lirik=0, tutup=False):
+    """Kucing duduk menghadap depan. lirik: -1 kiri, 0 depan, 1 kanan."""
+    s, L, w = Sprite(), "#5d6172", "#f4f2f0"
+    ekor = set()
+    for x, y in ((18,23),(20,22),(22,21),(23,19),(23,17)): ekor |= ell(x, y, 1.4, 1.4)
+    s.fill(ekor, w, L)
+    s.fill(ell(12, 18, 7, 6.5), w, L)
+    s.fill(ell(16.5, 21, 2, 1.6), "#1d1b22")
+    for x in (7, 13): s.fill(box(x, 19, 4, 6), w, L)
+    d = lirik
+    for x0, a in ((4+d, 1), (20+d, -1)):
+        s.fill({(x0+a*i, y) for y in range(1, 8) for i in range(0, y//2+2)}, "#1d1b22", L)
+        s.fill({(x0+a*i, y) for y in range(3, 7) for i in range(1, y//2+1)}, "#e9a7ae")
+    kepala = ell(12+d, 9, 8, 6)
+    s.fill(kepala, w, L)
+    s.fill({(x, y) for x, y in kepala if y <= 7 and (x <= 8+d or x >= 16+d)}, "#1d1b22")
+    for x in (8+d*2, 15+d*2):                              # mata
+        if tutup: s.dots("#8a5560", (x, 10), (x+1, 10))
+        else: s.dots(INK, (x, 9), (x+1, 9), (x, 10), (x+1, 10))
+    s.dots("#ee8f9d", (11+d,12), (12+d,12), (13+d,12))
+    s.dots("#a9808a", (11+d,14), (12+d,13), (13+d,14))
+    return s.svg()
+
+def urutan(frames, dur):
+    """Memutar beberapa gambar bergantian."""
+    n = len(frames)
+    return "".join(f'<g opacity="{1 if i == 0 else 0}">{g}<animate attributeName="opacity" calcMode="discrete" '
+                   f'values="{";".join("1" if j == i else "0" for j in range(n))}" dur="{dur}s" repeatCount="indefinite"/></g>'
+                   for i, g in enumerate(frames))
+
 def hidup_kucing(seed, T):
-    """Kucing tidur, sesekali bangun dan jalan-jalan agak lama, lalu tidur lagi."""
+    """Kucing selalu tampil: jalan kanan-kiri, lihat sekitar, duduk, atau tidur."""
     rng = random.Random(f"{seed}-kucing")
-    k = Hewan(34, 182)
-    k.diam(rng.randint(5, 8), "tidur")
-    while k.t < T - 125:
-        k.diam(2)                                          # baru bangun
-        for x in (rng.randint(190, 300), rng.randint(90, 160), rng.randint(230, 310)):
-            k.jalan(x, 24); k.diam(rng.randint(2, 4))
-        k.jalan(34, 24); k.diam(1)
-        k.arah = 1
-        k.diam(rng.randint(30, 60), "tidur")
-    k.diam(T - k.t, "tidur")
-    tidur = [v for (mode, _), spans in k.pose.items() if mode == "tidur" for v in spans]
-    return tampilkan(k, T, kucing_jalan, 38, .45) + show(tidur, T, cat().svg(28, 177)), tidur
+    k = Hewan(34, 180)
+    k.diam(rng.randint(3, 5), "tidur")
+    k.diam(3, "lihat")
+    aksi = "jalan"
+    while k.t < T - 70:                                    # aksi terlama < 30 detik
+        if aksi == "jalan":
+            tujuan = rng.randint(170, 308) if k.x < 160 else rng.randint(2, 130)
+            k.jalan(tujuan, 26)
+            aksi = rng.choice(["lihat", "lihat", "diam", "jalan", "tidur"])
+        else:
+            lama = {"lihat": rng.randint(4, 7), "diam": rng.randint(3, 6), "tidur": rng.randint(10, 18)}[aksi]
+            k.diam(lama, aksi)
+            aksi = "jalan"
+    k.jalan(34, 26)
+    k.diam(T - k.t, "tidur")                               # kembali ke awal agar putarannya mulus
+
+    zzz = "".join(
+        f'<g opacity="0">{text(10+i*3, -7, "z", "#e8ecff", 1 + i)}<animateTransform attributeName="transform" type="translate" '
+        f'values="0 4;12 -16" dur="5s" begin="{i*2.5}s" repeatCount="indefinite"/>'
+        f'<animate attributeName="opacity" values="0;1;0" dur="5s" begin="{i*2.5}s" repeatCount="indefinite"/></g>' for i in range(2))
+    pose = {
+        "tidur": f'<g transform="translate(0 -1)">{cat().svg()}</g>' + zzz,
+        "lihat": '<g transform="translate(6 -1)">' + urutan(
+            [kucing_duduk(0), kucing_duduk(-1), kucing_duduk(0), kucing_duduk(1)], 3.2) + '</g>',
+        "diam": '<g transform="translate(6 -1)">' + urutan(
+            [kucing_duduk(0)]*7 + [kucing_duduk(0, True)], 3.2) + '</g>',
+    }
+    jalan = urutan([kucing_jalan(0), kucing_jalan(1)], .45)
+    isi = ""
+    for (mode, arah), spans in k.pose.items():
+        if mode == "jalan":
+            balik = ' transform="translate(38 2)' + (' scale(-1 1)"' if arah < 0 else '"')
+            if arah > 0: balik = ' transform="translate(0 2)"'
+            g = f'<g{balik}>{jalan}</g>'
+        else:
+            g = pose[mode]
+        isi += show(spans, T, f'<g class="kc">{g}</g>')
+    return move(k.keys, T, isi)
 
 def build(name, langs, commits, seed):
     scenes, T = timeline(seed)
-    o = room(name) + shelf(langs) + kandang(seed, T)
+    o = room(name) + shelf(langs) + f'<g transform="translate(-9 0)">{kandang(seed, T)}</g>'
     o += rect(124, 34, 116, 76, INK) + rect(127, 37, 110, 70, "#3c4152") + code_screen(commits)
     rng = random.Random(f"{seed}-app")
     uses = {"video": [], "short": [], "game": [], "music": []}
@@ -568,17 +625,10 @@ def build(name, langs, commits, seed):
     o += rect(169, 177, 4, 3, INK) + rect(191, 177, 4, 3, INK)
     o += walker(True, iv["man_w"], keys["man_w"], T) + walker(False, iv["wom_w"], keys["wom_w"], T)
     o += show(iv["h_meet"], T, hearts(175, 120)) + show(iv["h_pc"], T, hearts(160, 112))
-    gambar_kucing, tidur = hidup_kucing(seed, T)
-    o += gambar_kucing
+    o += hidup_kucing(seed, T)
     # gelap malam (monitor dan jendela tetap terang) + cahaya lampu
     o += (f'<path fill="#070a24" fill-rule="evenodd" opacity="0" d="M0 0H{W}V{H}H0Z M130 40H234V104H130Z M18 38H82V86H18Z">'
           f'{siklus("opacity", "0;0;.15;.42;.42;.15;0")}</path>')
-    zzz = ""
-    for i in range(2):
-        zzz += (f'<g opacity="0">{text(38+i*3, 170, "z", "#e8ecff", 1 + i)}<animateTransform attributeName="transform" type="translate" '
-                f'values="0 4;12 -20" dur="5s" begin="{i*2.5}s" repeatCount="indefinite"/>'
-                f'<animate attributeName="opacity" values="0;1;0" dur="5s" begin="{i*2.5}s" repeatCount="indefinite"/></g>')
-    o += show(tidur, T, zzz)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="1080" height="630" '
             f'shape-rendering="crispEdges" role="img"><title>Ruang kerja pixel {escape(name)}</title>{o}</svg>')
 
@@ -590,4 +640,4 @@ if __name__ == "__main__":
     seed = os.urandom(8).hex()                              # acak baru setiap workflow jalan
     with open("profile.svg", "w", encoding="utf-8") as f:
         f.write(build(*data, seed))
-    print("VERSI 5. profile.svg dibuat;", len(data[1]), "bahasa,", len(data[2]), "commit")
+    print("VERSI 6. profile.svg dibuat;", len(data[1]), "bahasa,", len(data[2]), "commit")
